@@ -39,14 +39,16 @@ pub async fn add_subscriber(subscriber: Subscriber) -> Result<TxResponse, Cosmos
 }
 
 pub async fn remove_subscriber() -> Result<TxResponse, CosmosGrpcError> {
-    let signer = get_delegate_address().to_string();
+    let msg = remove_subscriber_message(get_delegate_address().to_string());
+    send_messages(vec![msg]).await
+}
+
+fn remove_subscriber_message(signer: String) -> Msg {
     let msg = MsgRemoveSubscriberRequest {
         subscriber_address: signer.clone(),
         signer,
     };
-    let msg = Msg::new("/pubsub.v1.MsgAddSubscriberRequest", msg);
-
-    send_messages(vec![msg]).await
+    Msg::new("/pubsub.v1.MsgRemoveSubscriberRequest", msg)
 }
 
 pub async fn subscribe(
@@ -153,5 +155,22 @@ fn get_fee(messages: &[Msg]) -> Fee {
         gas_limit: 500_000u64 * (messages.len() as u64),
         granter: None,
         payer: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use prost::Message;
+
+    #[test]
+    fn remove_subscriber_message_matches_proto() {
+        let signer = "test-subscriber".to_owned();
+        let msg: prost_types::Any = remove_subscriber_message(signer.clone()).into();
+        assert_eq!(msg.type_url, "/pubsub.v1.MsgRemoveSubscriberRequest");
+
+        let decoded = MsgRemoveSubscriberRequest::decode(msg.value.as_slice()).unwrap();
+        assert_eq!(decoded.subscriber_address, signer);
+        assert_eq!(decoded.signer, signer);
     }
 }
